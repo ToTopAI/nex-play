@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="theme-color" content="#100d1b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<title>NEX</title>
+<style>
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;background:#100d1b;color:#fff2d8;margin:0;overflow:hidden;overscroll-behavior:none;font:15px system-ui,sans-serif}
+body{display:grid;place-items:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:radial-gradient(ellipse at 50% 63%,#47313d,transparent 70%),linear-gradient(#141427,#110e1a)}
+main{position:relative;width:min(100%,calc((100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom))*9/16));aspect-ratio:9/16;box-shadow:0 0 90px #0007;isolation:isolate}
+@supports(height:100dvh){main{width:min(100%,calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom))*9/16))}}
+canvas,#loading{position:absolute;inset:0;width:100%;height:100%;touch-action:none;border:0;outline:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#loading{display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:18px;background:radial-gradient(ellipse at 56% 75%,#b2796d66,transparent 60%),linear-gradient(176deg,#16152d,#34375b 50%,#31192f 95%);transition:opacity .36s ease}
+#loading.out{opacity:0;pointer-events:none}
+i{width:21px;height:21px;background:#fff2d8;clip-path:polygon(50% 0,61% 38%,100% 50%,61% 62%,50% 100%,39% 62%,0 50%,39% 38%);animation:glow 1.4s ease-in-out infinite alternate}
+@keyframes glow{to{transform:scale(.7);opacity:.55}}
+h1{font:600 clamp(50px,9vh,86px)/1 Georgia,serif;letter-spacing:.05em;margin:0 0 22px}
+#track{width:51%;height:3px;background:#ffeace36;border-radius:5px;overflow:hidden}
+#fill{width:0;height:100%;background:#fff2d8;transition:width .24s}
+#status{font-size:14px;margin:0 22px;line-height:1.6;font-variant-numeric:tabular-nums}
+button{border:0;border-radius:30px;padding:12px 36px;color:#331b2d;background:#fff2d8;font:inherit;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<canvas id="canvas" width="450" height="800" tabindex="0" aria-label="NEX"></canvas>
+<section id="loading" role="status"><i></i><h1>NEX</h1><div id="track"><div id="fill"></div></div>
+<p id="status">正在准备游戏…</p><button hidden onclick="location.reload()">重新加载</button></section>
+</main>
+<script>
+'use strict';
+const canvas=document.getElementById('canvas');
+const pane=document.getElementById('loading');
+const statusText=document.getElementById('status');
+const progress=document.getElementById('fill');
+const parts={"index.pck": [["data/e7d824fbc1f5fa99ec53b422.bin", 4174109, 4194304, 0], ["data/5d5e7a2a7c7bb7bb70a766cc.bin", 4174832, 4194304, 4194304], ["data/d17098b0964f51f190f2897e.bin", 4191134, 4194304, 8388608], ["data/ae676a31ffbd085897301fa8.bin", 4179140, 4194304, 12582912], ["data/bc515cdaa425ac335a3ce3ad.bin", 4166910, 4194304, 16777216], ["data/89455f00099909b8da01ab0a.bin", 3309532, 4194304, 20971520], ["data/a4d22e8321bee74ead145606.bin", 4055052, 4194304, 25165824], ["data/2d55ebbe63747ba2e1f4d258.bin", 4195580, 4194304, 29360128], ["data/cb698bd059e8cb92e46860dd.bin", 4180641, 4194304, 33554432], ["data/c38e3a3e6f6e72544cbeeaa9.bin", 4098943, 4194304, 37748736], ["data/7b7b510cbaa8de77a6088742.bin", 6979, 15608, 41943040]], "index.wasm": [["data/48109e739969fbf40896ba7f.bin", 1301019, 4194304, 0], ["data/133610d8bae1eba6be0eccdd.bin", 1180474, 4194304, 4194304], ["data/574ea9118822b4af53dcfc08.bin", 1088740, 4194304, 8388608], ["data/2fd2872e424a16b40b7b3b4c.bin", 858096, 4194304, 12582912], ["data/15557d9ba075febec67b2874.bin", 792458, 4194304, 16777216], ["data/051d6c2d9718d3cebc644352.bin", 957911, 4194304, 20971520], ["data/75c964912469bacc4666af19.bin", 778715, 4194304, 25165824], ["data/4d58bbe58787c2a980f079f7.bin", 1048183, 4194304, 29360128], ["data/ac392bc46dea6c111ffa41fe.bin", 1383074, 4194304, 33554432], ["data/1936b916f05ed773288e17ea.bin", 731753, 1764355, 37748736]]};
+const config={"args": [], "canvasResizePolicy": 2, "emscriptenPoolSize": 8, "ensureCrossOriginIsolationHeaders": true, "executable": "index", "experimentalVK": false, "fileSizes": {"index.pck": 41958648, "index.wasm": 39513091}, "focusCanvas": true, "gdextensionLibs": [], "godotPoolSize": 4};
+const staged=new Map();
+let failed=false;
+function fail(message) {
+ if(failed)return;
+ failed=true;
+ statusText.textContent=message;
+ document.querySelector('button').hidden=false;
+ document.getElementById('track').hidden=true;
+}
+function resize(){
+ const unit=Math.max(30,Math.min(90,Math.round(canvas.clientWidth*devicePixelRatio/9)));
+ if(canvas.width!==unit*9){canvas.width=unit*9;canvas.height=unit*16;}
+}
+resize();
+new ResizeObserver(resize).observe(canvas.parentElement);
+canvas.addEventListener('contextmenu',event=>event.preventDefault());
+async function download(chunk){
+ for(let attempt=0;attempt<3;attempt++){
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),75000);
+  try{
+   const response=await fetch(chunk[0],{signal:controller.signal,cache:attempt?'reload':'default'});
+   if(!response.ok)throw Error('HTTP '+response.status);
+   const buf=await response.arrayBuffer();
+   if(buf.byteLength!==chunk[1])throw Error('Incomplete download');
+   const stream=new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+   const bytes=await new Response(stream).arrayBuffer();
+   if(bytes.byteLength!==chunk[2]) throw Error('Invalid length');
+   return bytes;
+  }catch(error){
+   if(attempt===2)throw error;
+   await new Promise(resolve=>setTimeout(resolve,500*(attempt+1)));
+  }finally{clearTimeout(timer)}
+ }
+}
+let loaded=0;
+const total=Object.values(parts).flat().reduce((sum,chunk)=>sum+chunk[1],0);
+async function assemble(file){
+ const chunks=parts[file];
+ const data=new Uint8Array(config.fileSizes[file]);
+ let next=0;
+ async function worker(){
+  while(next<chunks.length&&!failed){
+   const c=chunks[next++];
+   const bytes=await download(c);
+   data.set(new Uint8Array(bytes),c[3]);
+   loaded+=c[1];
+   const pct=Math.floor(loaded*100/total);
+   progress.style.width=pct+'%';
+   statusText.textContent=pct<100?'正在加载游戏 · '+pct+'%':'正在启动…';
+  }
+ }
+ await Promise.all([worker(),worker(),worker()]);
+ return data;
+}
+async function nexFetch(file){
+ if(!Object.prototype.hasOwnProperty.call(parts,file))return fetch(file);
+ if(!staged.has(file))staged.set(file,assemble(file));
+ const data=await staged.get(file);
+ staged.delete(file);
+ return new Response(data,{headers:{'Content-Type':file.endsWith('.wasm')?'application/wasm':'application/octet-stream','Content-Length':String(data.length)}});
+}
+async function boot(){
+ if(!window.Engine||!window.DecompressionStream||Engine.getMissingFeatures({threads:false}).length){
+  fail('请用新版 Safari、Chrome 或 Edge 打开，并开启硬件加速。');return;
+ }
+ try{
+  const game=new Engine({...config,canvas,canvasResizePolicy:0,experimentalVK:true,onExit:()=>location.reload()});
+  await game.startGame();
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{pane.classList.add('out');setTimeout(()=>pane.remove(),450)}));
+ }catch(err){console.error(err);fail('游戏加载失败，请检查网络后重试。')}
+}
+</script>
+<script src="index.js?v=68586d6daa" onerror="fail('加载失败，请检查网络后重试。')"></script>
+<script>boot()</script>
+</body>
+</html>
